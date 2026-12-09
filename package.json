@@ -1,5 +1,5 @@
 {
-  "name": "japaika-backend",
+  "name": "japaika-user-backend",
   "version": "1.0.0",
   "description": "Japaika User Backend API",
   "type": "module",

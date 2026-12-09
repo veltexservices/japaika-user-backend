@@ -2,7 +2,7 @@
 
 > **Status:** Active (Phase 1 — Auth & Session Management)  
 > **Last Updated:** October 2026  
-> **Target Scope:** `backend/` and `shared/`  
+> **Target Scope:** `user-backend/` and `shared/`  
 > **Production API URL:** `https://backend.japaika.com`  
 > **User Frontend URL:** `https://japaika.com`  
 > **Database:** `japaika_db` (MySQL)  
@@ -34,10 +34,10 @@ Phase 1 focuses exclusively on **Passwordless Email OTP Authentication** and ses
 
 ## 3. Architecture & Project Layout
 
-The backend uses a modular, layered architecture directly under `backend/`:
+The backend uses a modular, layered architecture directly under `user-backend/`:
 
 ```text
-backend/
+user-backend/
 ├── .env.example              # Environment variables template
 ├── package.json              # ES module manifest & scripts
 ├── server.js                 # HTTP server bootstrap & DB initialization

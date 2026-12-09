@@ -60,7 +60,7 @@ export const QuestionPack = sequelize.define('QuestionPack', {
     defaultValue: true
   },
   default_coupon_id: {
-    type: DataTypes.CHAR(36),
+    type: DataTypes.UUID,
     allowNull: true,
     references: {
       model: 'coupons',
