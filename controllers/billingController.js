@@ -1,10 +1,11 @@
 import { Op } from 'sequelize';
-import { Invoice, Order, QuestionPack, ReportPack, Coupon } from '../models/index.js';
+import { Invoice, Order, CreditPack, Coupon } from '../models/index.js';
 import {
   SELLER_GST_INFO,
   SUPPORTED_CURRENCIES
 } from '../config/billingCatalog.js';
 import {
+  formatCatalogPack,
   calculateOrderPricing,
   createRazorpayOrder,
   verifyRazorpayPayment,
@@ -17,7 +18,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 
 /**
  * 1. GET /api/v1/billing/packs?currency=INR
- * Fetches dynamic question packs from database and report packs from catalog.
+ * Fetches all active credit packs from unified `credit_packs` table and groups by pack_type.
  */
 export const getPacksCatalog = asyncHandler(async (req, res) => {
   const currency = String(req.query.currency || 'INR').trim().toUpperCase();
@@ -25,8 +26,7 @@ export const getPacksCatalog = asyncHandler(async (req, res) => {
     throw new AppError(`Unsupported currency "${req.query.currency}". Supported currencies are: ${SUPPORTED_CURRENCIES.join(', ')}.`, 400);
   }
 
-  // Fetch all active question packs dynamically from DB, including linked default offer coupon
-  const activeQuestionPacks = await QuestionPack.findAll({
+  const activePacks = await CreditPack.findAll({
     where: { is_active: true },
     include: [
       {
@@ -41,93 +41,20 @@ export const getPacksCatalog = asyncHandler(async (req, res) => {
     ]
   });
 
-  const questionPacks = activeQuestionPacks.map((pack) => {
-    const prices = typeof pack.prices === 'string' ? JSON.parse(pack.prices) : (pack.prices || {});
-    const priceTier = prices[currency] || {};
-    const basePrice = Number(priceTier.basePrice !== undefined ? priceTier.basePrice : (priceTier.originalPrice ?? priceTier.offerPrice ?? 0));
+  const questionPacks = [];
+  const reportPacks = [];
+  const yearlyForecastPacks = [];
 
-    let discountAmount = 0;
-    let defaultPromoCode = null;
-    const coupon = pack.default_coupon;
-
-    const isCouponValid =
-      coupon &&
-      coupon.is_active &&
-      (!coupon.expires_at || new Date(coupon.expires_at) > new Date());
-
-    if (isCouponValid) {
-      defaultPromoCode = coupon.code;
-      const discountVal = Number(coupon.discount_value) || 0;
-
-      if (coupon.discount_type === 'percentage') {
-        discountAmount = Math.round(basePrice * (discountVal / 100) * 100) / 100;
-      } else if (coupon.discount_type === 'flat') {
-        if (currency === 'USD' && discountVal > basePrice) {
-          const inrPriceTier = prices['INR'] || {};
-          const inrBase = Number(inrPriceTier.basePrice !== undefined ? inrPriceTier.basePrice : (inrPriceTier.originalPrice ?? 0));
-          if (inrBase > 0) {
-            const ratio = Math.min(1, discountVal / inrBase);
-            discountAmount = Math.round(basePrice * ratio * 100) / 100;
-          } else {
-            discountAmount = Math.min(basePrice, discountVal);
-          }
-        } else {
-          discountAmount = Math.min(basePrice, discountVal);
-        }
-      }
+  for (const pack of activePacks) {
+    const formatted = formatCatalogPack(pack, currency);
+    if (pack.pack_type === 'questions') {
+      questionPacks.push(formatted);
+    } else if (pack.pack_type === 'report_pack') {
+      reportPacks.push(formatted);
+    } else if (pack.pack_type === 'yearly_forecast') {
+      yearlyForecastPacks.push(formatted);
     }
-
-    const offerPrice = Math.max(0, Math.round((basePrice - discountAmount) * 100) / 100);
-
-    return {
-      id: pack.code,
-      packDbId: pack.id,
-      code: pack.code,
-      tier: pack.tier,
-      name: pack.name,
-      title: pack.title || `${pack.name} Question Pack (${pack.credits} Questions)`,
-      productType: 'questions',
-      credits: pack.credits,
-      currency,
-      originalPrice: basePrice,
-      offerPrice,
-      discountAmount,
-      defaultPromoCode,
-      prices: typeof pack.prices === 'string' ? JSON.parse(pack.prices) : (pack.prices || {})
-    };
-  });
-
-  // Fetch all active report packs dynamically from DB
-  const activeReportPacks = await ReportPack.findAll({
-    where: { is_active: true },
-    order: [
-      ['sort_order', 'ASC'],
-      ['credits', 'ASC']
-    ]
-  });
-
-  const reportPacks = activeReportPacks.map((pack) => {
-    const prices = pack.prices || {};
-    const priceTier = prices[currency] || {};
-    const originalPrice = Number(priceTier.originalPrice ?? priceTier.offerPrice ?? 0);
-    const offerPrice = Number(priceTier.offerPrice ?? originalPrice ?? 0);
-
-    return {
-      id: pack.code,
-      packDbId: pack.id,
-      code: pack.code,
-      tier: pack.tier,
-      name: pack.name,
-      title: pack.title || `${pack.name} Report Pack (${pack.credits} Report Credits)`,
-      productType: 'report_pack',
-      credits: pack.credits,
-      currency,
-      originalPrice,
-      offerPrice,
-      discountAmount: Math.max(0, originalPrice - offerPrice),
-      defaultPromoCode: 'VAULT'
-    };
-  });
+  }
 
   const coupons = await Coupon.findAll({
     where: { is_active: true, is_hidden: false },
@@ -142,6 +69,7 @@ export const getPacksCatalog = asyncHandler(async (req, res) => {
       supportedCurrencies: SUPPORTED_CURRENCIES,
       questionPacks,
       reportPacks,
+      yearlyForecastPacks,
       coupons
     }
   });

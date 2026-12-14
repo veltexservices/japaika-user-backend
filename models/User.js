@@ -50,6 +50,12 @@ export const User = sequelize.define(
       allowNull: false,
       defaultValue: 0,
     },
+    // Number of Personalized Yearly Forecast credits available
+    yearly_forecast_credits: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
     // User's active membership/pack tier
     tier: {
       type: DataTypes.ENUM("free", "silver", "gold", "diamond"),

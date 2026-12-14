@@ -7,7 +7,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
-const { QuestionPack, Coupon } = await import('../models/index.js');
+const { CreditPack, Coupon } = await import('../models/index.js');
 const { calculateOrderPricing } = await import('../services/billingService.js');
 const { resolveZeroCreditOffer } = await import('../controllers/chatController.js');
 
@@ -16,16 +16,16 @@ async function runTests() {
   console.log('--- Running Pricing & Coupon Strategy Unit Tests ---');
   console.log('====================================================\n');
 
-  // Test 1: Verify QuestionPack & Coupon Associations
+  // Test 1: Verify CreditPack & Coupon Associations
   console.log('Test 1: Verifying Model Associations...');
-  const goldPack = await QuestionPack.findOne({
-    where: { code: 'pack_gold_12' },
+  const goldPack = await CreditPack.findOne({
+    where: { code: 'pack_gold_12', pack_type: 'questions' },
     include: [{ model: Coupon, as: 'default_coupon' }]
   });
   assert(goldPack, 'pack_gold_12 must exist');
   assert(goldPack.default_coupon, 'pack_gold_12 must have default_coupon linked');
   assert.strictEqual(goldPack.default_coupon.code, 'GOLDNOW');
-  console.log('✓ Model association QuestionPack -> default_coupon is working. Linked coupon:', goldPack.default_coupon.code);
+  console.log('✓ Model association CreditPack -> default_coupon is working. Linked coupon:', goldPack.default_coupon.code);
 
   // Test 2: Calculate Pricing with Explicit Default Coupon (GOLDNOW on pack_gold_12)
   console.log('\nTest 2: Verifying calculateOrderPricing with explicit GOLDNOW...');

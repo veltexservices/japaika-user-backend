@@ -11,8 +11,7 @@ import {
   Order,
   Invoice,
   Coupon,
-  QuestionPack,
-  ReportPack
+  CreditPack
 } from '../models/index.js';
 import {
   SELLER_GST_INFO,
@@ -69,9 +68,101 @@ export const computeGstBreakdown = (totalAmount, currency = 'INR', billingState 
   };
 };
 
+const DEFAULT_PACK_TITLE = {
+  questions: (p) => `${p.name} Question Pack (${p.credits} Questions)`,
+  report_pack: (p) => `${p.name} Report Pack (${p.credits} Report Credit${p.credits > 1 ? 's' : ''})`,
+  yearly_forecast: (p) => `${p.name} (${p.credits} Year${p.credits > 1 ? 's' : ''})`
+};
+
+export const isCouponCurrentlyValid = (coupon) =>
+  Boolean(
+    coupon &&
+    coupon.is_active &&
+    (!coupon.expires_at || new Date(coupon.expires_at) > new Date()) &&
+    (coupon.max_uses === null || coupon.max_uses === undefined || coupon.used_count < coupon.max_uses)
+  );
+
+const getCurrencyBasePrice = (prices, currency) => {
+  const raw = prices?.[currency]?.basePrice;
+  const parsed = Number(raw);
+  return Number.isNaN(parsed) ? 0 : parsed;
+};
+
 /**
- * Calculates server-verified pricing, coupon discount, and GST breakdown for a pack.
- * Dynamic: Reads question packs from QuestionPack model and report packs from ReportPack model.
+ * Computes discount amount against `basePrice` for a given coupon and currency.
+ * Preserves proportional USD conversion when a flat INR coupon exceeds USD basePrice.
+ */
+export const computeCouponDiscount = ({ basePrice, currency, coupon, allPrices = {} }) => {
+  if (!coupon || basePrice <= 0) return 0;
+  const discountVal = Number(coupon.discount_value) || 0;
+  if (discountVal <= 0) return 0;
+
+  if (coupon.discount_type === 'percentage') {
+    return Math.round(basePrice * (discountVal / 100) * 100) / 100;
+  }
+
+  if (coupon.discount_type === 'flat') {
+    if (currency === 'USD' && discountVal > basePrice) {
+      const inrBase = getCurrencyBasePrice(allPrices, 'INR');
+      if (inrBase > 0) {
+        const ratio = Math.min(1, discountVal / inrBase);
+        return Math.round(basePrice * ratio * 100) / 100;
+      }
+    }
+    return Math.min(basePrice, discountVal);
+  }
+
+  return 0;
+};
+
+/**
+ * Formats a CreditPack record for storefront catalog responses using the unified
+ * basePrice + optional default_coupon pricing strategy.
+ */
+export const formatCatalogPack = (pack, currency) => {
+  const prices = typeof pack.prices === 'string' ? JSON.parse(pack.prices) : (pack.prices || {});
+  const basePrice = getCurrencyBasePrice(prices, currency);
+
+  let discountAmount = 0;
+  let defaultPromoCode = null;
+  const coupon = pack.default_coupon;
+
+  if (isCouponCurrentlyValid(coupon)) {
+    defaultPromoCode = coupon.code;
+    discountAmount = computeCouponDiscount({
+      basePrice,
+      currency,
+      coupon,
+      allPrices: prices
+    });
+  }
+
+  const offerPrice = Math.max(0, Math.round((basePrice - discountAmount) * 100) / 100);
+  const titleBuilder = DEFAULT_PACK_TITLE[pack.pack_type] || ((p) => `${p.name} Pack (${p.credits} Credits)`);
+
+  return {
+    id: pack.code,
+    packDbId: pack.id,
+    code: pack.code,
+    tier: pack.tier,
+    name: pack.name,
+    title: pack.title || titleBuilder(pack),
+    productType: pack.pack_type,
+    packType: pack.pack_type,
+    credits: pack.credits,
+    currency,
+    basePrice,
+    originalPrice: basePrice,
+    offerPrice,
+    discountAmount,
+    defaultPromoCode,
+    prices
+  };
+};
+
+/**
+ * Calculates server-verified pricing, coupon discount, and GST breakdown for any CreditPack.
+ * Uses the unified basePrice + optional default_coupon_id strategy across all pack types.
  */
 export const calculateOrderPricing = async ({
   packId,
@@ -84,84 +175,51 @@ export const calculateOrderPricing = async ({
     throw new AppError(`Unsupported currency: "${currency}". Japaika strictly supports only: ${SUPPORTED_CURRENCIES.join(', ')}.`, 400);
   }
 
-  // 1. Look up in QuestionPack model first (by UUID or code e.g. pack_gold_12)
-  let item = null;
   const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(packId);
 
-  let questionPack = null;
+  let creditPack = null;
   if (isUuid) {
-    questionPack = await QuestionPack.findOne({
+    creditPack = await CreditPack.findOne({
       where: { id: packId, is_active: true },
       include: [{ model: Coupon, as: 'default_coupon', required: false }]
     });
   }
-  if (!questionPack) {
-    questionPack = await QuestionPack.findOne({
+  if (!creditPack) {
+    creditPack = await CreditPack.findOne({
       where: { code: packId, is_active: true },
       include: [{ model: Coupon, as: 'default_coupon', required: false }]
     });
   }
 
-  if (questionPack) {
-    const prices = typeof questionPack.prices === 'string' ? JSON.parse(questionPack.prices) : (questionPack.prices || {});
-    const priceTier = prices[normalizedCurrency];
-    const basePrice = Number(priceTier?.basePrice !== undefined ? priceTier.basePrice : (priceTier?.originalPrice ?? priceTier?.offerPrice));
-
-    if (isNaN(basePrice) || basePrice <= 0) {
-      throw new AppError(`Pricing for currency "${normalizedCurrency}" is not configured for pack "${questionPack.title || questionPack.name}".`, 400);
-    }
-
-    item = {
-      packId: questionPack.code,
-      packDbId: questionPack.id,
-      itemType: 'questions',
-      itemTitle: questionPack.title || `${questionPack.name} Question Pack (${questionPack.credits} Questions)`,
-      tier: questionPack.tier,
-      credits: questionPack.credits,
-      originalPrice: basePrice,
-      offerPrice: basePrice,
-      defaultCoupon: questionPack.default_coupon,
-      allPrices: prices
-    };
-  } else {
-    // 2. Look up in ReportPack model next (by UUID or code e.g. report_silver_1)
-    let reportPack = null;
-    if (isUuid) {
-      reportPack = await ReportPack.findOne({ where: { id: packId, is_active: true } });
-    }
-    if (!reportPack) {
-      reportPack = await ReportPack.findOne({ where: { code: packId, is_active: true } });
-    }
-
-    if (!reportPack) {
-      throw new AppError(`Invalid packId: "${packId}".`, 400);
-    }
-
-    const prices = typeof reportPack.prices === 'string' ? JSON.parse(reportPack.prices) : (reportPack.prices || {});
-    const priceTier = prices[normalizedCurrency];
-    if (!priceTier || (priceTier.offerPrice === undefined && priceTier.originalPrice === undefined)) {
-      throw new AppError(`Pricing for currency "${normalizedCurrency}" is not configured for pack "${reportPack.title || reportPack.name}".`, 400);
-    }
-
-    item = {
-      packId: reportPack.code,
-      packDbId: reportPack.id,
-      itemType: 'report_pack',
-      itemTitle: reportPack.title || `${reportPack.name} Report Pack (${reportPack.credits} Report Credits)`,
-      tier: reportPack.tier,
-      credits: reportPack.credits,
-      originalPrice: Number(priceTier.originalPrice ?? priceTier.offerPrice),
-      offerPrice: Number(priceTier.offerPrice ?? priceTier.originalPrice),
-      defaultCoupon: null,
-      allPrices: prices
-    };
+  if (!creditPack) {
+    throw new AppError(`Invalid or inactive packId: "${packId}".`, 400);
   }
 
+  const prices = typeof creditPack.prices === 'string' ? JSON.parse(creditPack.prices) : (creditPack.prices || {});
+  const basePrice = getCurrencyBasePrice(prices, normalizedCurrency);
+
+  if (basePrice <= 0) {
+    throw new AppError(`Pricing for currency "${normalizedCurrency}" is not configured for pack "${creditPack.title || creditPack.name}".`, 400);
+  }
+
+  const titleBuilder = DEFAULT_PACK_TITLE[creditPack.pack_type] || ((p) => `${p.name} Pack (${p.credits} Credits)`);
+  const item = {
+    packId: creditPack.code,
+    packDbId: creditPack.id,
+    itemType: creditPack.pack_type,
+    itemTitle: creditPack.title || titleBuilder(creditPack),
+    tier: creditPack.tier,
+    credits: creditPack.credits,
+    originalPrice: basePrice,
+    defaultCoupon: creditPack.default_coupon,
+    allPrices: prices
+  };
+
   const subtotal = item.originalPrice;
-  let finalTotal = item.offerPrice;
+  let finalTotal = subtotal;
   let appliedCoupon = null;
 
-  // Determine coupon: explicitly passed couponCode takes precedence; otherwise auto-apply default_coupon if questions pack
+  // Determine coupon: explicit couponCode takes precedence; otherwise auto-apply pack's default_coupon
   let couponToApply = null;
   if (couponCode) {
     const code = String(couponCode).trim().toUpperCase();
@@ -192,44 +250,19 @@ export const calculateOrderPricing = async ({
 
     couponToApply = coupon;
     appliedCoupon = code;
-  } else if (item.itemType === 'questions' && item.defaultCoupon) {
-    const defCoupon = item.defaultCoupon;
-    const isDefValid =
-      defCoupon.is_active &&
-      (!defCoupon.expires_at || new Date(defCoupon.expires_at) > new Date()) &&
-      (defCoupon.max_uses === null || defCoupon.used_count < defCoupon.max_uses);
-
-    if (isDefValid) {
-      couponToApply = defCoupon;
-      appliedCoupon = defCoupon.code;
-    }
+  } else if (isCouponCurrentlyValid(item.defaultCoupon)) {
+    couponToApply = item.defaultCoupon;
+    appliedCoupon = item.defaultCoupon.code;
   }
 
   if (couponToApply) {
-    const discountVal = Number(couponToApply.discount_value) || 0;
-    const baseTarget = item.itemType === 'questions' ? subtotal : item.offerPrice;
-
-    if (couponToApply.discount_type === 'percentage') {
-      const discount = Math.round(baseTarget * (discountVal / 100) * 100) / 100;
-      finalTotal = Math.max(0, Math.round((baseTarget - discount) * 100) / 100);
-    } else if (couponToApply.discount_type === 'flat') {
-      let discount = discountVal;
-      // Proportional conversion for USD when flat discount is defined in INR
-      if (normalizedCurrency === 'USD' && discountVal > baseTarget) {
-        const inrBase = Number(item.allPrices?.INR?.basePrice ?? item.allPrices?.INR?.originalPrice ?? 0);
-        if (inrBase > 0) {
-          const ratio = Math.min(1, discountVal / inrBase);
-          discount = Math.round(baseTarget * ratio * 100) / 100;
-        } else {
-          discount = Math.min(baseTarget, discountVal);
-        }
-      } else {
-        discount = Math.min(baseTarget, discountVal);
-      }
-      finalTotal = Math.max(0, Math.round((baseTarget - discount) * 100) / 100);
-    } else {
-      finalTotal = baseTarget;
-    }
+    const discount = computeCouponDiscount({
+      basePrice: subtotal,
+      currency: normalizedCurrency,
+      coupon: couponToApply,
+      allPrices: item.allPrices
+    });
+    finalTotal = Math.max(0, Math.round((subtotal - discount) * 100) / 100);
   }
 
   const discountAmount = Number(Math.max(0, subtotal - finalTotal).toFixed(2));
@@ -394,27 +427,21 @@ export const fulfillPaidOrder = async ({
     order.payment_method = paymentMethod;
     await order.save({ transaction: t });
 
-    // 2. Credit User Balance & Tier
+    // 2. Credit User Balance (Independent Balances) & Tier
     if (order.product_type === 'questions') {
       user.credit_balance += order.credits_to_grant;
-    } else {
+    } else if (order.product_type === 'report_pack') {
       user.report_credits += order.credits_to_grant;
+    } else if (order.product_type === 'yearly_forecast') {
+      user.yearly_forecast_credits += order.credits_to_grant;
     }
 
-    let packTier = null;
-    if (order.product_type === 'questions') {
-      const qp = await QuestionPack.findOne({
-        where: { code: order.product_code },
-        transaction: t
-      });
-      packTier = qp?.tier;
-    } else {
-      const rp = await ReportPack.findOne({
-        where: { code: order.product_code },
-        transaction: t
-      });
-      packTier = rp?.tier;
-    }
+    const purchasedPack = await CreditPack.findOne({
+      where: { code: order.product_code },
+      paranoid: false,
+      transaction: t
+    });
+    const packTier = purchasedPack?.tier;
     if (packTier && TIER_RANK[packTier] > TIER_RANK[user.tier]) {
       user.tier = packTier;
     }
@@ -525,6 +552,7 @@ export const verifyRazorpayPayment = async ({
     creditsAdded: result.order.credits_to_grant,
     creditsRemaining: result.user.credit_balance,
     reportCredits: result.user.report_credits,
+    yearlyForecastCredits: result.user.yearly_forecast_credits,
     tier: result.user.tier,
     invoice: result.invoice
   };
@@ -634,8 +662,10 @@ export const handleRazorpayWebhook = async (body, signature) => {
         if (user && order.is_credited) {
           if (order.product_type === 'questions') {
             user.credit_balance = Math.max(0, user.credit_balance - order.credits_to_grant);
-          } else {
+          } else if (order.product_type === 'report_pack') {
             user.report_credits = Math.max(0, user.report_credits - order.credits_to_grant);
+          } else if (order.product_type === 'yearly_forecast') {
+            user.yearly_forecast_credits = Math.max(0, user.yearly_forecast_credits - order.credits_to_grant);
           }
           await user.save({ transaction: t });
         }

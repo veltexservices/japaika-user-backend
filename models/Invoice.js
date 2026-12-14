@@ -52,7 +52,7 @@ export const Invoice = sequelize.define('Invoice', {
   },
   // Item & SAC Details
   item_type: {
-    type: DataTypes.ENUM('questions', 'report_pack'),
+    type: DataTypes.ENUM('questions', 'report_pack', 'yearly_forecast'),
     allowNull: false
   },
   item_title: {

@@ -25,7 +25,7 @@ export const Order = sequelize.define('Order', {
   },
   // Product metadata
   product_type: {
-    type: DataTypes.ENUM('questions', 'report_pack'),
+    type: DataTypes.ENUM('questions', 'report_pack', 'yearly_forecast'),
     allowNull: false
   },
   product_code: {

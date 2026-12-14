@@ -9,8 +9,7 @@ import { Order } from './Order.js';
 import { Invoice } from './Invoice.js';
 import { Coupon } from './Coupon.js';
 import { HoroscopeForecast } from './HoroscopeForecast.js';
-import { QuestionPack } from './QuestionPack.js';
-import { ReportPack } from './ReportPack.js';
+import { CreditPack } from './CreditPack.js';
 import { UserReport } from './UserReport.js';
 import { Blog } from './Blog.js';
 import { Admin } from './Admin.js';
@@ -75,9 +74,9 @@ UserReport.belongsTo(BirthChart, { foreignKey: 'chart_id', as: 'chart' });
 Admin.hasMany(Blog, { foreignKey: 'author_id', as: 'blogs' });
 Blog.belongsTo(Admin, { foreignKey: 'author_id', as: 'author' });
 
-// QuestionPack <-> Coupon (Default Offer)
-QuestionPack.belongsTo(Coupon, { foreignKey: 'default_coupon_id', as: 'default_coupon' });
-Coupon.hasMany(QuestionPack, { foreignKey: 'default_coupon_id', as: 'question_packs' });
+// CreditPack <-> Coupon (Default Offer)
+CreditPack.belongsTo(Coupon, { foreignKey: 'default_coupon_id', as: 'default_coupon' });
+Coupon.hasMany(CreditPack, { foreignKey: 'default_coupon_id', as: 'credit_packs' });
 
 // User <-> Review
 User.hasMany(Review, { foreignKey: 'user_id', as: 'reviews' });
@@ -96,8 +95,7 @@ export {
   Invoice,
   Coupon,
   HoroscopeForecast,
-  QuestionPack,
-  ReportPack,
+  CreditPack,
   UserReport,
   Blog,
   Faq,

@@ -5,7 +5,7 @@ import {
   BirthDetail,
   BirthChart,
   Coupon,
-  QuestionPack,
+  CreditPack,
 } from "../models/index.js";
 import { chatService } from "../services/chatService.js";
 import {
@@ -57,8 +57,9 @@ export const resolveZeroCreditOffer = async (currency = 'INR') => {
 
     const targetPackCode = applicable.length > 0 ? applicable[0] : 'pack_gold_12';
 
-    const pack = await QuestionPack.findOne({
+    const pack = await CreditPack.findOne({
       where: {
+        pack_type: 'questions',
         [Op.or]: [{ code: targetPackCode }, { id: targetPackCode }],
         is_active: true,
       },
@@ -70,7 +71,7 @@ export const resolveZeroCreditOffer = async (currency = 'INR') => {
 
     const prices = typeof pack.prices === 'string' ? JSON.parse(pack.prices) : (pack.prices || {});
     const priceTier = prices[normCurrency] || prices['INR'] || {};
-    const basePrice = Number(priceTier.basePrice !== undefined ? priceTier.basePrice : (priceTier.originalPrice ?? 2399));
+    const basePrice = Number(priceTier.basePrice ?? 2399);
 
     let discountVal = Number(coupon.discount_value) || 0;
     let discountPercent = 0;

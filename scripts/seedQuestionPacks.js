@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { sequelize } from '../config/db.js';
-import { QuestionPack } from '../models/QuestionPack.js';
+import { CreditPack } from '../models/CreditPack.js';
 
 export const INITIAL_QUESTION_PACKS = [
   {
@@ -51,10 +51,11 @@ export async function seedQuestionPacks() {
 
     console.log('Seeding initial question packs with INR & USD...');
     for (const pack of INITIAL_QUESTION_PACKS) {
-      const existing = await QuestionPack.findOne({ where: { code: pack.code } });
+      const existing = await CreditPack.findOne({ where: { code: pack.code } });
       if (!existing) {
-        await QuestionPack.create({
+        await CreditPack.create({
           id: uuidv4(),
+          pack_type: 'questions',
           ...pack
         });
         console.log(`Created question pack: ${pack.code} with INR & USD`);
