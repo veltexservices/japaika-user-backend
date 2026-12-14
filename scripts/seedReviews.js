@@ -12,10 +12,9 @@ const { ensureDefaultReviews } = await import('../services/reviewService.js');
 
 try {
   await sequelize.authenticate();
-  await Review.sync({ alter: true });
   await ensureDefaultReviews();
   const total = await Review.count();
-  console.log(`Reviews table synced and seeded successfully. Total reviews: ${total}`);
+  console.log(`Reviews table seeded successfully. Total reviews: ${total}`);
   await sequelize.close();
   process.exit(0);
 } catch (error) {

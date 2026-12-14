@@ -7,6 +7,10 @@
   "scripts": {
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "db:migrate": "sequelize-cli db:migrate --config config/sequelizeConfig.cjs --migrations-path migrations",
+    "db:migrate:status": "sequelize-cli db:migrate:status --config config/sequelizeConfig.cjs --migrations-path migrations",
+    "db:migrate:undo": "sequelize-cli db:migrate:undo --config config/sequelizeConfig.cjs --migrations-path migrations",
+    "db:migrate:create": "sequelize-cli migration:generate --config config/sequelizeConfig.cjs --migrations-path migrations --name",
     "question-pack": "node scripts/seedQuestionPacks.js",
     "coupons": "node scripts/seedCoupons.js",
     "doshas": "node scripts/seedDoshas.js",
@@ -27,7 +31,8 @@
     "mysql2": "^3.12.0",
     "nodemailer": "^6.10.0",
     "razorpay": "^2.9.8",
-    "sequelize": "^6.37.5"
+    "sequelize": "^6.37.5",
+    "sequelize-cli": "^6.6.5"
   },
   "devDependencies": {
     "nodemon": "^3.1.9"

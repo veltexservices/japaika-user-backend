@@ -15,8 +15,7 @@ export const QuestionPack = sequelize.define('QuestionPack', {
   },
   code: {
     type: DataTypes.STRING(50),
-    allowNull: false,
-    unique: true
+    allowNull: false
   },
   name: {
     type: DataTypes.STRING(100),
@@ -62,6 +61,7 @@ export const QuestionPack = sequelize.define('QuestionPack', {
   default_coupon_id: {
     type: DataTypes.UUID,
     allowNull: true,
+    defaultValue: null,
     references: {
       model: 'coupons',
       key: 'id'

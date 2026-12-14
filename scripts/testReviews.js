@@ -36,7 +36,6 @@ function invokeHandler(handler, req) {
 
 try {
   await sequelize.authenticate();
-  await Review.sync({ alter: true });
 
   // Clear table first to test fresh auto-seeding of the 6 community reviews
   await Review.destroy({ where: {}, force: true });

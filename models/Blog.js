@@ -30,7 +30,6 @@ export const Blog = sequelize.define(
     slug: {
       type: DataTypes.STRING(255),
       allowNull: false,
-      unique: true,
     },
     excerpt: {
       type: DataTypes.TEXT,

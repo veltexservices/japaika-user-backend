@@ -50,9 +50,6 @@ export async function seedCoupons() {
     await sequelize.authenticate();
     console.log('Connected to MySQL database.');
 
-    // Ensure coupons table is ready
-    await Coupon.sync();
-
     console.log('Seeding initial promotional coupons...');
     for (const coupon of INITIAL_COUPONS) {
       const existing = await Coupon.findOne({ where: { code: coupon.code } });

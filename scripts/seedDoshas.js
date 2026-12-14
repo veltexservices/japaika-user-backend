@@ -164,9 +164,6 @@ export async function seedDoshas() {
     await sequelize.authenticate();
     console.log('Connected to MySQL database.');
 
-    // Ensure table exists
-    await Dosha.sync();
-
     console.log('Checking existing Doshas in DB...');
     for (const item of INITIAL_DOSHAS) {
       const existing = await Dosha.findOne({ where: { slug: item.slug } });

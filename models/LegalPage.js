@@ -18,8 +18,7 @@ export const LegalPage = sequelize.define(
     },
     slug: {
       type: DataTypes.STRING(100),
-      allowNull: false,
-      unique: true
+      allowNull: false
     },
     title: {
       type: DataTypes.STRING(200),

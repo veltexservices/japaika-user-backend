@@ -42,7 +42,7 @@ export const User = sequelize.define(
     credit_balance: {
       type: DataTypes.INTEGER,
       allowNull: false,
-      defaultValue: 0,
+      defaultValue: 1,
     },
     // Number of Deep Report credits available
     report_credits: {

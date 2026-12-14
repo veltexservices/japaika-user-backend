@@ -49,9 +49,6 @@ export async function seedQuestionPacks() {
     await sequelize.authenticate();
     console.log('Connected to MySQL database.');
 
-    // Ensure question_packs table is ready
-    await QuestionPack.sync();
-
     console.log('Seeding initial question packs with INR & USD...');
     for (const pack of INITIAL_QUESTION_PACKS) {
       const existing = await QuestionPack.findOne({ where: { code: pack.code } });

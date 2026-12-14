@@ -23,8 +23,7 @@ export const Dosha = sequelize.define('Dosha', {
   },
   slug: {
     type: DataTypes.STRING(120),
-    allowNull: false,
-    unique: true
+    allowNull: false
   },
   title: {
     type: DataTypes.STRING(200),

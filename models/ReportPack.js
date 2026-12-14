@@ -15,8 +15,7 @@ export const ReportPack = sequelize.define('ReportPack', {
   },
   code: {
     type: DataTypes.STRING(50),
-    allowNull: false,
-    unique: true
+    allowNull: false
   },
   name: {
     type: DataTypes.STRING(100),

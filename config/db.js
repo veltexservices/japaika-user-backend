@@ -30,10 +30,8 @@ export const connectDB = async () => {
   try {
     await sequelize.authenticate();
     console.log('MySQL Database connected successfully via Sequelize.');
-    // In Phase 1 development, synchronize models if desired
-    await sequelize.sync({ alter: true });
-    console.log('Database models synchronized successfully.');
   } catch (error) {
     console.error('Unable to connect to MySQL database :', error.message);
+    throw error;
   }
 };
