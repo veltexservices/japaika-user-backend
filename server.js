@@ -15,7 +15,9 @@ import faqRoutes from './routes/faqRoutes.js';
 import legalRoutes from './routes/legalRoutes.js';
 import doshaRoutes from './routes/doshaRoutes.js';
 import reviewRoutes from './routes/reviewRoutes.js';
+import yearlyForecastRoutes from './routes/yearlyForecastRoutes.js';
 import { ensureDefaultReviews } from './services/reviewService.js';
+import { recoverInterruptedYearlyForecastsOnStartup } from './services/yearlyForecastService.js';
 import { errorHandler } from './middleware/errorHandler.js';
 
 dotenv.config();
@@ -70,6 +72,7 @@ app.use('/api/v1/legal-pages', legalRoutes);
 app.use('/api/v1/legal', legalRoutes);
 app.use('/api/v1/doshas', doshaRoutes);
 app.use('/api/v1/reviews', reviewRoutes);
+app.use('/api/v1/yearly-forecast', yearlyForecastRoutes);
 
 // Unhandled Route Handler
 app.all('*', (req, res) => {
@@ -90,6 +93,11 @@ export const startServer = async (port = PORT) => {
     await ensureDefaultReviews();
   } catch (err) {
     console.error('Failed to seed initial reviews on startup:', err.message);
+  }
+  try {
+    await recoverInterruptedYearlyForecastsOnStartup();
+  } catch (err) {
+    console.error('Failed to recover interrupted yearly forecasts on startup:', err.message);
   }
   return app.listen(port, () => {
     console.log(`Server running in ${process.env.NODE_ENV || 'development'} on port ${port}`);

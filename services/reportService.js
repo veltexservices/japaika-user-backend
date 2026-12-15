@@ -1,3 +1,4 @@
+import { Op } from 'sequelize';
 import { sequelize } from '../config/db.js';
 import { User, BirthChart, BirthDetail, UserReport } from '../models/index.js';
 import { REPORT_CATALOG, REPORT_CATEGORIES, getReportMetadata } from '../config/reportCatalog.js';
@@ -22,7 +23,7 @@ export const getReportsCatalog = () => {
 /**
  * Helper to resolve user's target BirthChart
  */
-const resolveUserChart = async (userId, explicitChartId = null) => {
+export const resolveUserChart = async (userId, explicitChartId = null) => {
   if (explicitChartId) {
     const chart = await BirthChart.findOne({
       where: { id: explicitChartId, user_id: userId }
@@ -58,6 +59,12 @@ export const unlockReport = async ({ userId, slug, chartId = null }) => {
   }
 
   const cleanSlug = String(slug).toLowerCase().trim();
+  if (cleanSlug.startsWith('yearly-forecast')) {
+    throw new AppError(
+      'Yearly forecasts use yearly forecast credits. Please use POST /api/v1/yearly-forecast/unlock.',
+      400
+    );
+  }
   const catalogItem = getReportMetadata(cleanSlug);
 
   // 1. Resolve User
@@ -368,7 +375,10 @@ export const getReportBySlug = async (userId, slug) => {
  */
 export const getUserReports = async (userId) => {
   const reports = await UserReport.findAll({
-    where: { user_id: userId },
+    where: {
+      user_id: userId,
+      report_type: { [Op.ne]: 'yearly_forecast' }
+    },
     attributes: [
       'id',
       'report_slug',
